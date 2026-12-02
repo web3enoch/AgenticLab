@@ -58,13 +58,22 @@ export function runInWorker(source: string): Promise<CompleteResult> {
         return;
       }
 
-      // Normalise plots — MatLite PlotFigure shape may differ slightly
-      const plots: PlotResult[] = (msg.plots ?? []).map((p: any) => ({
-        series: (p.series ?? (p.data ? [{ x: p.data.x ?? [], y: p.data.y ?? [] }] : [])),
-        xLabel: p.xLabel ?? p.xlabel ?? '',
-        yLabel: p.yLabel ?? p.ylabel ?? '',
-        title: p.title ?? '',
-      }));
+      // Normalise PlotFigure[] → PlotResult[]
+      // Real shape: plots[i].axes[j].traces[k].{x,y} and axes[j].{xlabel,ylabel}
+      const plots: PlotResult[] = (msg.plots ?? []).map((p: any) => {
+        const axes = p.axes ?? [];
+        const firstAxes = axes[0] ?? {};
+        const traces: PlotSeries[] = (firstAxes.traces ?? []).map((t: any) => ({
+          x: t.x ?? [],
+          y: t.y ?? [],
+        }));
+        return {
+          series: traces,
+          xLabel: firstAxes.xlabel ?? '',
+          yLabel: firstAxes.ylabel ?? '',
+          title: p.title ?? firstAxes.title ?? '',
+        };
+      });
 
       resolve({
         runId: msg.runId,
