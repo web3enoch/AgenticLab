@@ -75,8 +75,8 @@ is self-contained. Steps:
 
 1. Clone AgenticLab
 2. `npm install`
-3. `npm run dev` — Vite proxies the worker automatically
-4. The worker loads from `https://matlite.vercel.app/assets/worker-CR_AHLfN.js`
+3. Set the server environment variables as described in the project README.
+4. Run `vercel dev` to serve the model endpoints and the app. The worker loads from `https://matlite.vercel.app/assets/worker-CR_AHLfN.js`
    through the proxy at `/worker-proxy.js`
 
 No MatLite source files are required at any point. The worker is a compiled,

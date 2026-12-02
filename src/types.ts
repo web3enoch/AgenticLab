@@ -1,21 +1,11 @@
-import type { WindTunnelTrace, SummaryStats } from './lib/wind-tunnel';
-
-export type RunStep =
-  | 'idle'
-  | 'selecting'
-  | 'computing'
-  | 'explaining'
-  | 'done'
-  | 'error';
+import type { ChartTrace, SummaryStats } from './lib/plot';
 
 export interface ExperimentResult {
   script: string;
-  trace: WindTunnelTrace;
+  trace: ChartTrace;
   stats: SummaryStats;
   report: string;
-  explanationUnavailable: boolean;
-  isDemo: boolean;
-  params?: { start_deg: number; end_deg: number; step_deg: number };
+  explanationError?: string;
 }
 
 export interface ExperimentError {
@@ -24,7 +14,15 @@ export interface ExperimentError {
     | 'quota_exhausted'
     | 'invalid_input'
     | 'compute_failure'
-    | 'unsupported_experiment'
+    | 'script_unavailable'
     | 'upstream_error';
   message: string;
+  script?: string;
 }
+
+export type ExperimentState =
+  | { step: 'selecting' | 'computing' | 'explaining' }
+  | { step: 'done'; result: ExperimentResult }
+  | { step: 'error'; error: ExperimentError };
+
+export type ExperimentRun = ExperimentState & { prompt: string };

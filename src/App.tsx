@@ -1,33 +1,25 @@
-import { useState, useRef, useEffect } from 'react';
+import { Fragment, useState, useRef, useEffect } from 'react';
 import { useExperiment } from './hooks/useExperiment';
 import AgentMessage from './components/AgentMessage';
 import './styles.css';
 
-interface UserTurn { role: 'user'; text: string }
-interface AgentTurn { role: 'agent'; id: number }
-type Turn = UserTurn | AgentTurn;
-
-let _turnId = 0;
-
 export default function App() {
-  const { step, result, error, run } = useExperiment();
+  const { runs, run } = useExperiment();
   const [draft, setDraft] = useState('');
-  const [turns, setTurns] = useState<Turn[]>([]);
   const conversationRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const step = runs.at(-1)?.step;
   const isRunning = step === 'selecting' || step === 'computing' || step === 'explaining';
 
   // Auto-scroll to bottom when turns or step change
   useEffect(() => {
     const el = conversationRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [turns, step, result, error]);
+  }, [runs]);
 
   const handleSend = () => {
     const text = draft.trim();
     if (!text || isRunning) return;
-    const id = ++_turnId;
-    setTurns(prev => [...prev, { role: 'user', text }, { role: 'agent', id }]);
     setDraft('');
     run(text);
     // Reset textarea height
@@ -52,7 +44,7 @@ export default function App() {
     <div className="app">
       {/* Header */}
       <header className="app-header">
-        <img src="/favicon.svg" alt="AgenticLab" className="header-logo" />
+        <img src="/logo.svg" alt="" className="header-logo" />
         <div className="header-text">
           <div className="header-name">AgenticLab</div>
           <div className="header-tagline">A virtual engineering lab on any device</div>
@@ -60,16 +52,16 @@ export default function App() {
         <div className="header-badges">
           <span className="badge">LLM agent</span>
           <span className="badge">MatLite compute</span>
-          <span className="badge">Built with Kiro</span>
+          <span className="badge badge--kiro">Built with Kiro</span>
         </div>
       </header>
 
       {/* Conversation */}
       <div className="conversation" ref={conversationRef}>
-        {turns.length === 0 ? (
+        {runs.length === 0 ? (
           <div className="empty-state">
             <div className="welcome-bubble">
-              <img src="/favicon.svg" alt="" className="welcome-logo" />
+              <img src="/logo.svg" alt="" className="welcome-logo" />
               <div className="welcome-title">Hello, I'm AgenticLab</div>
               <p className="welcome-text">
                 Describe an engineering experiment and I'll run it, generate a chart, and write a lab report — right here in your browser.
@@ -77,21 +69,14 @@ export default function App() {
             </div>
           </div>
         ) : (
-          turns.map((turn, i) =>
-            turn.role === 'user' ? (
-              <div key={i} className="message message--user">
-                <div className="bubble bubble--user">{turn.text}</div>
+          runs.map(({ prompt, ...state }, index) => (
+            <Fragment key={index}>
+              <div className="message message--user">
+                <div className="bubble bubble--user">{prompt}</div>
               </div>
-            ) : (
-              <AgentMessage
-                key={turn.id}
-                step={step}
-                result={result}
-                error={error}
-                isLatest={i === turns.length - 1}
-              />
-            )
-          )
+              <AgentMessage {...state} />
+            </Fragment>
+          ))
         )}
       </div>
 

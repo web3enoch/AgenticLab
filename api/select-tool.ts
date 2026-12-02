@@ -1,122 +1,78 @@
+import { randomUUID } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { callModel, ModelError, sendModelError } from '../server/openrouter.js';
 
-const KEY = process.env.OPENROUTER_API_KEY ?? '';
+const PATH = '/api/select-tool';
+const SYSTEM_PROMPT = [
+  'You are AgenticLab, a virtual science and engineering lab.',
+  'Generate a self-contained MATLAB-style MatLite script for the experiment requested in the current user message. Use the variables, equations, values, ranges, and units in that request.',
+  'The app displays one 2D line plot. Use plot(x, y) with real finite data and label it with xlabel, ylabel, and title. Use built-in operations and data defined in the script.',
+  'Submit the executable source through run_matlite with no Markdown fences or surrounding prose. If you need essential information or the request cannot be run in this lab, explain that in a brief reply.',
+].join(' ');
 
-// Model priority list — tried in order until one returns a tool call.
-// openrouter/free auto-selects a free model that supports tool calling.
-// The others are known-good free fallbacks with verified tool-call support.
-const MODELS: string[] = [
-  process.env.OPENROUTER_MODEL || 'openrouter/free',
-  'google/gemini-2.0-flash-exp:free',
-  'qwen/qwen3-235b-a22b:free',
-  'meta-llama/llama-3.3-70b-instruct:free',
-  process.env.OPENROUTER_FALLBACK_MODEL || '',
-].filter(Boolean).filter((m, i, a) => a.indexOf(m) === i); // deduplicate
-
-const WIND_TUNNEL_TOOL = {
+const RUN_MATLITE = {
   type: 'function',
   function: {
-    name: 'wind_tunnel_sweep',
-    description:
-      'Run a low-speed wind-tunnel lift-coefficient sweep over a range of angles of attack using the thin-airfoil approximation. Valid for symmetric airfoil below stall (~12°).',
+    name: 'run_matlite',
+    description: 'Run a MatLite script for the experiment in the user request.',
     parameters: {
       type: 'object',
-      properties: {
-        start_deg: {
-          type: 'number',
-          description: 'Start angle of attack in degrees (min −8)',
-        },
-        end_deg: {
-          type: 'number',
-          description: 'End angle of attack in degrees (max 8)',
-        },
-        step_deg: {
-          type: 'number',
-          description: 'Step size in degrees (positive, results in at most 41 samples)',
-        },
-      },
-      required: ['start_deg', 'end_deg', 'step_deg'],
+      properties: { script: { type: 'string', description: 'Executable MatLite source code.' } },
+      required: ['script'],
+      additionalProperties: false,
     },
   },
 };
 
-async function callModel(model: string, messages: object[]) {
-  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${KEY}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://agenticlab.vercel.app',
-      'X-Title': 'AgenticLab',
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      tools: [WIND_TUNNEL_TOOL],
-      tool_choice: 'required',  // force a tool call — no prose fallback
-    }),
-  });
-  if (!res.ok) {
-    const text = await res.text();
-    throw { status: res.status, body: text };
-  }
-  return res.json();
-}
-
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'method_not_allowed' });
   }
-  if (!KEY) {
-    return res.status(500).json({
-      error: 'missing_config',
-      message: 'OPENROUTER_API_KEY is not set',
+
+  const prompt: unknown = req.body?.prompt;
+  if (typeof prompt !== 'string' || !prompt.trim()) {
+    return res.status(400).json({ error: 'invalid_input', message: 'Enter an experiment description.' });
+  }
+
+  const requestId = randomUUID();
+  try {
+    const { message, model } = await callModel(requestId, PATH, {
+      messages: [
+        { role: 'system', content: SYSTEM_PROMPT },
+        { role: 'user', content: prompt },
+      ],
+      tools: [RUN_MATLITE],
+      tool_choice: 'auto',
     });
-  }
 
-  const { prompt } = req.body as { prompt?: string };
-  if (!prompt) {
-    return res.status(400).json({ error: 'missing_prompt' });
-  }
+    const calls = message.tool_calls;
+    if (calls == null || (Array.isArray(calls) && calls.length === 0)) {
+      const detail = typeof message.refusal === 'string' ? message.refusal : message.content;
+      throw new ModelError(
+        422, 'script_unavailable',
+        typeof detail === 'string' && detail.trim() ? detail.trim() : 'The model did not return a MatLite script.',
+      );
+    }
+    const call = Array.isArray(calls) && calls.length === 1 ? calls[0] : null;
+    if (call?.type !== 'function' || call.function?.name !== RUN_MATLITE.function.name || typeof call.function.arguments !== 'string') {
+      throw new ModelError(502, 'invalid_model_response', 'The model returned an invalid MatLite tool call.');
+    }
 
-  const messages = [
-    {
-      role: 'system',
-      content:
-        'You are AgenticLab, a virtual science lab assistant. When the student asks to run a wind-tunnel experiment, call the wind_tunnel_sweep tool with appropriate parameters extracted from the request. If the request is for a different experiment, do not call the tool and instead explain that the demo currently supports a wind-tunnel lift-coefficient sweep only. Do not answer outside the scope of science experiments.',
-    },
-    { role: 'user', content: prompt },
-  ];
-
-  let lastError = 'No models available';
-
-  for (const model of MODELS) {
-    let data: any;
+    let script: unknown;
     try {
-      data = await callModel(model, messages);
-    } catch (err: any) {
-      if (err.status === 429) {
-        return res.status(429).json({
-          error: 'quota_exhausted',
-          message: 'Rate limit reached. Try again later.',
-        });
-      }
-      // This model errored — log and try next
-      lastError = `${model}: ${String(err.body ?? err)}`;
-      continue;
+      script = JSON.parse(call.function.arguments)?.script;
+    } catch {
+      throw new ModelError(502, 'invalid_model_response', 'The model returned invalid MatLite tool arguments.');
+    }
+    if (typeof script !== 'string' || !script.trim() || /^[ \t]*```/m.test(script)) {
+      throw new ModelError(502, 'invalid_model_response', 'The model returned an empty or incorrectly formatted MatLite script.');
     }
 
-    const toolCall = data?.choices?.[0]?.message?.tool_calls?.[0];
-    if (toolCall) {
-      return res.status(200).json({ tool_call: toolCall, model_used: model });
-    }
-
-    // Model responded but no tool call — try next
-    lastError = `${model}: responded without tool call`;
+    const source = 'openrouter:run_matlite';
+    console.info('[AgenticLab] Script produced', { requestId, path: PATH, model, source });
+    return res.status(200).json({ script, requestId, model, source });
+  } catch (error) {
+    return sendModelError(res, PATH, requestId, error);
   }
-
-  return res.status(502).json({
-    error: 'tool_call_missing',
-    message: `All models responded without a tool call. Last error: ${lastError}`,
-  });
 }

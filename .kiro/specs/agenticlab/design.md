@@ -8,7 +8,7 @@
 │  ┌────────────┐   POST /api/select-tool  ┌────────────┐ │
 │  │  React UI  │ ──────────────────────► │  Vercel    │ │
 │  │  (mobile)  │ ◄────────────────────── │  Function  │ │
-│  └─────┬──────┘    { tool_call }        │ (OpenRouter│ │
+│  └─────┬──────┘    { script }           │ (OpenRouter│ │
 │        │                                └────────────┘ │
 │        │   POST /api/explain                           │
 │        │ ──────────────────────► ┌────────────┐        │
@@ -26,16 +26,14 @@
 
 ## Agent Loop (two model calls)
 
-1. **Tool-select call** (`POST /api/select-tool`):
-   - System prompt + user message + `wind_tunnel_sweep` tool definition
-   - Model returns `tool_calls` JSON with parameters
-   - If no tool call returned, try fallback model once; otherwise return error
+1. **Script generation** (`POST /api/select-tool`):
+   - Send the current user message with experiment-neutral instructions and the `run_matlite` tool definition.
+   - Return the script from the configured model's tool call. A failed or malformed response stops the run and shows an error.
 
 2. **Browser computes** (between the two model calls):
-   - Validate parameters with `validateWindTunnelParams`
-   - Generate MATLAB-style script with `generateWindTunnelScript`
-   - Run script in MatLite Web Worker via `runInWorker`
-   - Extract trace + summary stats from worker `complete` response
+   - Pass the returned source unchanged to the MatLite Web Worker via `runInWorker`.
+   - Extract a labelled 2D line trace and summary stats from the worker `complete` response.
+   - Keep each script, chart, report, or error with its originating prompt.
 
 3. **Explain call** (`POST /api/explain`):
    - Tool result (trace, stats, script) + original prompt
@@ -56,46 +54,39 @@ serve it same-origin:
 AgenticLab/
 ├── .kiro/specs/agenticlab/    ← this spec
 ├── api/
-│   ├── select-tool.ts         ← Vercel serverless: tool-select model call
+│   ├── select-tool.ts         ← Vercel serverless: script generation
 │   └── explain.ts             ← Vercel serverless: explain model call
+├── server/
+│   └── openrouter.ts          ← model requests and response logging
 ├── src/
 │   ├── App.tsx
 │   ├── types.ts
 │   ├── styles.css
 │   ├── components/
-│   │   ├── PromptBox.tsx
-│   │   ├── RunStatus.tsx
-│   │   ├── ChartPanel.tsx
-│   │   └── ReportPanel.tsx
+│   │   ├── AgentMessage.tsx   ← progress, errors, script, and report
+│   │   └── InlineChart.tsx
 │   ├── hooks/
-│   │   └── useExperiment.ts   ← orchestrates full 3-step flow
+│   │   └── useExperiment.ts   ← live runs and chat history
 │   └── lib/
 │       ├── worker-client.ts   ← MatLite Web Worker wrapper
-│       ├── wind-tunnel.ts     ← param validator + script generator
-│       ├── pdf-export.ts      ← jsPDF report builder
-│       └── mock-agent.ts      ← dev mocks for both model calls
+│       ├── plot.ts            ← chart trace and summary statistics
+│       └── pdf-export.ts      ← jsPDF report builder
 ├── docs/
 │   ├── worker-setup.md
 │   └── devpost.md
 ├── demo/
-│   ├── saved-result.json      ← saved acceptance-check result
-│   └── saved-result.pdf
+│   └── saved-result.json      ← saved acceptance-check result
 ├── vercel.json                ← prod rewrite for /worker-proxy.js
 ├── vite.config.ts             ← dev proxy for /worker-proxy.js
 ├── .env.example
 └── README.md
 ```
 
-## Experiment Adapter Interface
+## MatLite Results
 
-The wind-tunnel experiment follows an implicit adapter pattern:
-- Validator: `validateWindTunnelParams(params)`
-- Script generator: `generateWindTunnelScript(params): string`
-- Trace extractor: `extractTrace(plots): WindTunnelTrace`
-- Stats: `summaryStats(trace): SummaryStats`
-
-Future experiments (Cantera, CFD, circuit simulation) add their own adapter
-modules without changing the core agent loop.
+The script generation tool asks for a single 2D line plot. The browser reads
+the worker's x and y values and axis labels for the chart and the PDF. A
+missing or invalid plot produces a compute error.
 
 ## Roadmap (out of scope for Kiroween 2026)
 

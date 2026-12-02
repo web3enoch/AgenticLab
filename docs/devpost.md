@@ -4,7 +4,7 @@
 
 AgenticLab is a virtual lab for science and engineering that runs on any phone with
 no software to install. A student describes an experiment in plain language; an AI
-agent powered by OpenRouter selects a compute tool, runs the experiment in MatLite
+agent powered by OpenRouter writes a script, runs the experiment in MatLite
 (a browser-based MATLAB-style engine), and returns a labelled chart and a downloadable
 PDF lab report. The first demo is a low-speed wind-tunnel lift-coefficient sweep.
 Built for students in Nigeria and anywhere else with limited access to campus labs
@@ -35,9 +35,10 @@ a tight credit budget.
 MatLite is a pre-existing compute engine. AgenticLab's interface, agent loop,
 MatLite adapter, and report flow were built during Kiroween 2026.
 
-## Frankenstein bonus
+## Submission category
 
-Check eligibility at https://kiroween.devpost.com/rules.
+Enter Frankenstein. Select the Best Student Project bonus for Frankenstein
+if claiming student eligibility. [Official rules](https://kiroween.devpost.com/rules)
 
 This project combines:
 - A conversational agent (OpenRouter LLM with tool calling)
@@ -50,12 +51,17 @@ This is the "Frankenstein" combination of AI + existing tools the bonus targets.
 - Name: Enoch
 - University: Lagos State University (LASU)
 - Enrollment status: current student
+- Add your LinkedIn profile, student email, year of study, and degree in Devpost.
 
 ## Demo video
 
-**Link:** [YouTube link — TBD]
+**Functional app:** https://agenticlab-chi.vercel.app
 
-> Record and upload a public YouTube video under 3 minutes showing:
+**Public repository:** https://github.com/web3enoch/AgenticLab
+
+**Video link:** [Public YouTube link to add in Devpost]
+
+> Record and upload a public YouTube video under three minutes showing the app running on a phone:
 > 1. The canonical acceptance prompt: "Use the virtual wind tunnel to plot lift
 >    coefficient from −6° to 6° in 2° steps. Explain what happens at 0°."
 > 2. The chart appearing with axis labels

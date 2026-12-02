@@ -1,28 +1,14 @@
 import { useRef, useState } from 'react';
-import type { RunStep, ExperimentResult, ExperimentError } from '../types';
+import type { ExperimentState } from '../types';
+import { formatValue } from '../lib/plot';
 import InlineChart from './InlineChart';
 
-interface Props {
-  step: RunStep;
-  result: ExperimentResult | null;
-  error: ExperimentError | null;
-  isLatest: boolean;
-}
-
 // ── Progress timeline ──────────────────────────────────────────────────────
-const STEPS: { key: RunStep; label: string }[] = [
-  { key: 'selecting',  label: 'Thinking'           },
-  { key: 'computing',  label: 'Writing script'      },
-  { key: 'computing',  label: 'Running in MatLite'  },
-  { key: 'explaining', label: 'Writing report'      },
+const STEPS = [
+  { step: 'selecting', label: 'Generating script' },
+  { step: 'computing', label: 'Running in MatLite' },
+  { step: 'explaining', label: 'Writing report' },
 ];
-
-function getStepIndex(step: RunStep): number {
-  if (step === 'selecting')  return 0;
-  if (step === 'computing')  return 2;  // covers both script + MatLite
-  if (step === 'explaining') return 3;
-  return 4; // done / error
-}
 
 function TimelineStep({
   label,
@@ -64,7 +50,9 @@ function parseReport(text: string) {
 }
 
 // ── Main component ─────────────────────────────────────────────────────────
-export default function AgentMessage({ step, result, error, isLatest }: Props) {
+export default function AgentMessage(state: ExperimentState) {
+  const { step } = state;
+  const result = step === 'done' ? state.result : null;
   const svgRef = useRef<SVGSVGElement>(null);
   const downloadRef = useRef<HTMLAnchorElement>(null);
   const [pdfState, setPdfState] = useState<'idle' | 'generating'>('idle');
@@ -91,34 +79,41 @@ export default function AgentMessage({ step, result, error, isLatest }: Props) {
   };
 
   // ── Error state ────────────────────────────────────────────────────────
-  if ((step === 'error' || (!isLatest && error)) && error) {
+  if (step === 'error') {
+    const { error } = state;
     return (
       <div className="message message--agent">
-        <div className="error-bubble">
+        <div className="error-bubble" role="alert">
           <div className="error-title">
             {error.code === 'missing_config'        && 'Configuration error'}
             {error.code === 'quota_exhausted'        && 'Quota reached'}
             {error.code === 'invalid_input'          && 'Invalid input'}
             {error.code === 'compute_failure'        && 'Computation failed'}
-            {error.code === 'unsupported_experiment' && 'Not supported yet'}
+            {error.code === 'script_unavailable'    && 'Script unavailable'}
             {error.code === 'upstream_error'         && 'Service error'}
           </div>
           <div className="error-body">{error.message}</div>
+          {error.script && (
+            <details className="script-details">
+              <summary>MatLite source</summary>
+              <pre className="script-code"><code>{error.script}</code></pre>
+            </details>
+          )}
         </div>
       </div>
     );
   }
 
   // ── Running: show progress timeline ───────────────────────────────────
-  if (isLatest && (step === 'selecting' || step === 'computing' || step === 'explaining')) {
-    const activeIdx = getStepIndex(step);
+  if (step === 'selecting' || step === 'computing' || step === 'explaining') {
+    const activeIdx = STEPS.findIndex(stage => stage.step === step);
     return (
       <div className="message message--agent" style={{ width: '100%', maxWidth: '100%' }}>
         <div className="bubble bubble--agent">
           <div className="progress-timeline">
-            {STEPS.map((s, i) => {
+            {STEPS.map(({ step, label }, i) => {
               const status = i < activeIdx ? 'done' : i === activeIdx ? 'active' : 'wait';
-              return <TimelineStep key={i} label={s.label} status={status} />;
+              return <TimelineStep key={step} label={label} status={status} />;
             })}
           </div>
         </div>
@@ -127,7 +122,7 @@ export default function AgentMessage({ step, result, error, isLatest }: Props) {
   }
 
   // ── Done: show result ──────────────────────────────────────────────────
-  if (result && (!isLatest || step === 'done')) {
+  if (result) {
     const sections = parseReport(result.report);
     return (
       <div className="message message--agent" style={{ width: '100%', maxWidth: '100%' }}>
@@ -136,25 +131,18 @@ export default function AgentMessage({ step, result, error, isLatest }: Props) {
             {/* Chart */}
             <div className="result-section">
               <div className="chart-title-row">
-                <span className="chart-label">Chart</span>
-                {result.isDemo && <span className="demo-badge">Demo result</span>}
+                <span className="chart-label">{result.trace.title || 'Chart'}</span>
               </div>
-              {result.params && (
-                <p className="chart-params">
-                  {result.params.start_deg}° to {result.params.end_deg}° · {result.params.step_deg}° steps · {Math.round((result.params.end_deg - result.params.start_deg) / result.params.step_deg) + 1} points
-                </p>
-              )}
               <InlineChart trace={result.trace} stats={result.stats} svgRef={svgRef} />
               <p className="chart-stats">
-                CL {result.stats.min.toFixed(3)} to {result.stats.max.toFixed(3)}
-                {result.stats.atZero !== null && ` · CL at 0°: ${Math.abs(result.stats.atZero) < 1e-9 ? '0.000' : result.stats.atZero.toFixed(3)}`}
+                {result.trace.x.length} points · Y range {formatValue(result.stats.min)} to {formatValue(result.stats.max)}
               </p>
             </div>
 
             {/* Report */}
             <div className="result-section">
-              {result.explanationUnavailable ? (
-                <p className="explanation-unavailable">Explanation unavailable — chart and script are preserved.</p>
+              {result.explanationError ? (
+                <p className="explanation-unavailable" role="alert">Report unavailable. {result.explanationError}</p>
               ) : (
                 <div>
                   {sections.map(({ heading, body }) => (

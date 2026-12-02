@@ -1,79 +1,38 @@
+import { randomUUID } from 'node:crypto';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { callModel, ModelError, sendModelError } from '../server/openrouter.js';
 
-const MODEL = process.env.OPENROUTER_MODEL ?? '';
-const KEY = process.env.OPENROUTER_API_KEY ?? '';
+const PATH = '/api/explain';
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'method_not_allowed' });
   }
-  if (!KEY) {
-    return res.status(500).json({
-      error: 'missing_config',
-      message: 'OPENROUTER_API_KEY is not set',
-    });
+
+  const { prompt, toolResult } = req.body ?? {};
+  if (typeof prompt !== 'string' || !prompt.trim() || !toolResult || typeof toolResult !== 'object') {
+    return res.status(400).json({ error: 'invalid_input', message: 'The report needs the experiment description and computed result.' });
   }
 
-  const { prompt, toolResult } = req.body as {
-    prompt?: string;
-    toolResult?: object;
-  };
-  if (!prompt || !toolResult) {
-    return res.status(400).json({ error: 'missing_fields' });
-  }
-
-  const messages = [
-    {
-      role: 'system',
-      content:
-        'You are AgenticLab. Write a short lab report with exactly four paragraphs labelled **Objective:**, **Method:**, **Result:**, and **Limitation:**. Base every claim on the numbers returned by the tool. Be plain and educational. Address a university student. Keep each paragraph to 2–3 sentences.',
-    },
-    { role: 'user', content: prompt },
-    {
-      role: 'assistant',
-      content: null,
-      tool_calls: [
+  const requestId = randomUUID();
+  try {
+    const { message } = await callModel(requestId, PATH, {
+      messages: [
         {
-          id: 'call_result',
-          type: 'function',
-          function: {
-            name: 'wind_tunnel_sweep',
-            arguments: JSON.stringify((toolResult as any).params),
-          },
+          role: 'system',
+          content: 'You are AgenticLab. Write a short lab report with exactly four paragraphs labelled **Objective:**, **Method:**, **Result:**, and **Limitation:**. Base your claims on the supplied MatLite results. Be plain and educational. Keep each paragraph to 2–3 sentences.',
         },
+        { role: 'user', content: prompt },
+        { role: 'user', content: 'MatLite results for the experiment:\n' + JSON.stringify(toolResult) },
       ],
-    },
-    {
-      role: 'tool',
-      tool_call_id: 'call_result',
-      content: JSON.stringify(toolResult),
-    },
-    { role: 'user', content: 'Write the lab report now.' },
-  ];
-
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${KEY}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': 'https://agenticlab.vercel.app',
-      'X-Title': 'AgenticLab',
-    },
-    body: JSON.stringify({ model: MODEL, messages }),
-  });
-
-  if (!response.ok) {
-    const text = await response.text();
-    if (response.status === 429) {
-      return res.status(429).json({
-        error: 'quota_exhausted',
-        message: 'Rate limit reached.',
-      });
+    });
+    const report = message.content;
+    if (typeof report !== 'string' || !report.trim()) {
+      throw new ModelError(502, 'invalid_model_response', 'The model did not return a lab report.');
     }
-    return res.status(502).json({ error: 'upstream_error', message: text });
+    return res.status(200).json({ report });
+  } catch (error) {
+    return sendModelError(res, PATH, requestId, error);
   }
-
-  const data = await response.json();
-  const report = data?.choices?.[0]?.message?.content ?? '';
-  return res.status(200).json({ report });
 }

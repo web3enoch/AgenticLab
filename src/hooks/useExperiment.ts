@@ -1,164 +1,102 @@
-import { useState, useCallback } from 'react';
-import {
-  validateWindTunnelParams,
-  generateWindTunnelScript,
-  extractTrace,
-  summaryStats,
-  ValidationError,
-} from '../lib/wind-tunnel';
+import { useCallback, useRef, useState } from 'react';
+import { extractTrace, summaryStats, type ChartTrace } from '../lib/plot';
 import { runInWorker } from '../lib/worker-client';
-import { mockToolSelectCall, mockExplainCall } from '../lib/mock-agent';
-import type { RunStep, ExperimentResult, ExperimentError } from '../types';
+import type { ExperimentError, ExperimentRun, ExperimentState } from '../types';
 
-const USE_MOCK = import.meta.env.VITE_USE_MOCK_AGENT === 'true';
+class RequestError extends Error {
+  readonly code: ExperimentError['code'];
+
+  constructor(code: ExperimentError['code'], message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+async function postModelRequest(path: string, body: object) {
+  const response = await fetch(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    cache: 'no-store',
+  }).catch(() => {
+    throw new RequestError('upstream_error', 'Could not reach the experiment service. Try again.');
+  });
+
+  const data: Record<string, unknown> | null = await response.json().catch(() => null);
+  if (!response.ok) {
+    const code = data?.error;
+    throw new RequestError(
+      code === 'missing_config' || code === 'quota_exhausted' || code === 'invalid_input' || code === 'script_unavailable'
+        ? code
+        : 'upstream_error',
+      typeof data?.message === 'string' ? data.message : `The experiment service returned HTTP ${response.status}.`,
+    );
+  }
+  if (!data || typeof data !== 'object') {
+    throw new RequestError('upstream_error', 'The experiment service returned an unreadable response.');
+  }
+  return data;
+}
 
 export function useExperiment() {
-  const [step, setStep] = useState<RunStep>('idle');
-  const [result, setResult] = useState<ExperimentResult | null>(null);
-  const [error, setError] = useState<ExperimentError | null>(null);
+  const [runs, setRuns] = useState<ExperimentRun[]>([]);
+  const running = useRef(false);
 
   const run = useCallback(async (prompt: string) => {
-    setStep('selecting');
-    setResult(null);
-    setError(null);
+    if (running.current) return;
+    running.current = true;
+    setRuns(previous => [...previous, { prompt, step: 'selecting' }]);
 
-    // ── Step 1: Tool selection ────────────────────────────────────────────────
-    let toolCallArgs: { start_deg: number; end_deg: number; step_deg: number };
+    const update = (state: ExperimentState) => {
+      setRuns(previous => [...previous.slice(0, -1), { prompt, ...state }]);
+    };
+
     try {
-      let selectData: { tool_call?: { function?: { name?: string; arguments?: string } } };
-
-      if (USE_MOCK) {
-        selectData = mockToolSelectCall(prompt);
-      } else {
-        const res = await fetch('/api/select-tool', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt }),
-        });
-        selectData = await res.json();
-
-        if (!res.ok) {
-          const data = selectData as any;
-          if (data.error === 'missing_config') {
-            setError({
-              code: 'missing_config',
-              message: 'API not configured. Check your deployment environment.',
-            });
-            setStep('error');
-            return;
-          }
-          if (data.error === 'quota_exhausted') {
-            setError({
-              code: 'quota_exhausted',
-              message: 'Request limit reached. Try again later.',
-            });
-            setStep('error');
-            return;
-          }
-          setError({
-            code: 'upstream_error',
-            message: (data as any).message ?? 'Unknown error from model.',
-          });
-          setStep('error');
-          return;
-        }
+      const { script, requestId, model, source } = await postModelRequest('/api/select-tool', { prompt });
+      if (typeof script !== 'string' || !script.trim()) {
+        throw new RequestError('upstream_error', 'The experiment service returned no executable script.');
       }
 
-      const toolCall = selectData?.tool_call;
-      if (!toolCall || toolCall.function?.name !== 'wind_tunnel_sweep') {
-        setError({
-          code: 'unsupported_experiment',
-          message:
-            'AgenticLab currently supports one experiment: a wind-tunnel lift-coefficient sweep (angle of attack −8° to 8°). Try: "Plot lift coefficient from −6° to 6° in 2° steps."',
+      update({ step: 'computing' });
+      let trace: ChartTrace;
+      try {
+        console.info('[AgenticLab] Sending script to MatLite', { requestId, model, source });
+        const result = await runInWorker(script);
+        trace = extractTrace(result.plots);
+      } catch (error) {
+        update({
+          step: 'error',
+          error: { code: 'compute_failure', message: error instanceof Error ? error.message : String(error), script },
         });
-        setStep('error');
         return;
       }
 
-      toolCallArgs = JSON.parse(toolCall.function.arguments ?? '{}');
-      validateWindTunnelParams(toolCallArgs);
-    } catch (e: unknown) {
-      if (e instanceof ValidationError) {
-        setError({ code: 'invalid_input', message: e.message });
-      } else {
-        setError({
-          code: 'upstream_error',
-          message: e instanceof Error ? e.message : String(e),
-        });
-      }
-      setStep('error');
-      return;
-    }
-
-    // ── Step 2: Compute in MatLite worker ─────────────────────────────────────
-    setStep('computing');
-    const script = generateWindTunnelScript(toolCallArgs);
-
-    let workerResult: Awaited<ReturnType<typeof runInWorker>>;
-    try {
-      workerResult = await runInWorker(script);
-    } catch (e: unknown) {
-      setError({
-        code: 'compute_failure',
-        message: `Computation failed: ${e instanceof Error ? e.message : String(e)}. The script is shown below for manual review.`,
-      });
-      setStep('error');
-      return;
-    }
-
-    const trace = extractTrace(workerResult.plots);
-    const stats = summaryStats(trace);
-
-    // ── Step 3: Explain ───────────────────────────────────────────────────────
-    setStep('explaining');
-    const toolResult = { params: toolCallArgs, trace, stats, script };
-    let report = '';
-    let explanationUnavailable = false;
-
-    try {
-      if (USE_MOCK) {
-        report = mockExplainCall(toolResult);
-      } else {
-        const res = await fetch('/api/explain', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, toolResult }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.report) {
-          explanationUnavailable = true;
-        } else {
-          report = data.report;
+      const stats = summaryStats(trace);
+      update({ step: 'explaining' });
+      let report = '';
+      let explanationError: string | undefined;
+      try {
+        const data = await postModelRequest('/api/explain', { prompt, toolResult: { trace, stats, script } });
+        if (typeof data.report !== 'string' || !data.report.trim()) {
+          throw new RequestError('upstream_error', 'The model returned no lab report.');
         }
+        report = data.report;
+      } catch (error) {
+        explanationError = error instanceof Error ? error.message : String(error);
       }
-    } catch {
-      explanationUnavailable = true;
-    }
-
-    setResult({
-      script,
-      trace,
-      stats,
-      report,
-      explanationUnavailable,
-      isDemo: false,
-      params: toolCallArgs,
-    });
-    setStep('done');
-  }, []);
-
-  const loadDemo = useCallback(async () => {
-    try {
-      const res = await fetch('/demo/saved-result.json');
-      if (!res.ok) return;
-      const data = await res.json();
-      setResult({ ...data, isDemo: true });
-      setStep('done');
-      setError(null);
-    } catch {
-      // Demo file not yet available — silently ignore
+      update({ step: 'done', result: { script, trace, stats, report, explanationError } });
+    } catch (error) {
+      update({
+        step: 'error',
+        error: {
+          code: error instanceof RequestError ? error.code : 'upstream_error',
+          message: error instanceof Error ? error.message : String(error),
+        },
+      });
+    } finally {
+      running.current = false;
     }
   }, []);
 
-  return { step, result, error, run, loadDemo };
+  return { runs, run };
 }

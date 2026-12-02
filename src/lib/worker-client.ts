@@ -42,7 +42,7 @@ export function runInWorker(source: string): Promise<CompleteResult> {
     worker.onmessage = (event) => {
       const msg = event.data;
       // Ignore output/clear-console messages; wait for complete
-      if (msg.type !== 'complete' || msg.runId !== runId) return;
+      if (msg?.type !== 'complete' || msg.runId !== runId) return;
 
       clearTimeout(timer);
       worker.terminate();
@@ -51,36 +51,33 @@ export function runInWorker(source: string): Promise<CompleteResult> {
         reject(new Error('Worker run was stopped before completion'));
         return;
       }
-      if (msg.error) {
-        reject(
-          new Error(`Compute error: ${msg.error.message ?? JSON.stringify(msg.error)}`),
-        );
+      const diagnostic = msg.error ?? msg.diagnostics?.[0];
+      if (diagnostic) {
+        reject(new Error('Compute error: ' + (diagnostic.message ?? JSON.stringify(diagnostic))));
         return;
       }
 
       // Normalise PlotFigure[] → PlotResult[]
       // Real shape: plots[i].axes[j].traces[k].{x,y} and axes[j].{xlabel,ylabel}
-      const plots: PlotResult[] = (msg.plots ?? []).map((p: any) => {
-        const axes = p.axes ?? [];
-        const firstAxes = axes[0] ?? {};
-        const traces: PlotSeries[] = (firstAxes.traces ?? []).map((t: any) => ({
-          x: t.x ?? [],
-          y: t.y ?? [],
-        }));
-        return {
-          series: traces,
-          xLabel: firstAxes.xlabel ?? '',
-          yLabel: firstAxes.ylabel ?? '',
-          title: p.title ?? firstAxes.title ?? '',
-        };
-      });
-
-      resolve({
-        runId: msg.runId,
-        duration: msg.duration,
-        plots,
-        diagnostics: msg.diagnostics ?? [],
-      });
+      try {
+        const plots: PlotResult[] = (msg.plots ?? []).map((p: any) => {
+          const axes = p.axes ?? [];
+          const firstAxes = axes[0] ?? {};
+          const traces: PlotSeries[] = (firstAxes.traces ?? []).map((t: any) => ({
+            x: t.x ?? [],
+            y: t.y ?? [],
+          }));
+          return {
+            series: traces,
+            xLabel: firstAxes.xlabel ?? '',
+            yLabel: firstAxes.ylabel ?? '',
+            title: firstAxes.title || p.title || '',
+          };
+        });
+        resolve({ runId, duration: msg.duration, plots, diagnostics: msg.diagnostics ?? [] });
+      } catch (error) {
+        reject(new Error('MatLite returned invalid plot data.', { cause: error }));
+      }
     };
 
     worker.onerror = (err) => {

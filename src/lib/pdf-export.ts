@@ -1,8 +1,8 @@
 import { jsPDF } from 'jspdf';
-import type { WindTunnelTrace, SummaryStats } from './wind-tunnel';
+import { formatValue, type ChartTrace, type SummaryStats } from './plot';
 
 export async function buildPDF(
-  trace: WindTunnelTrace,
+  trace: ChartTrace,
   stats: SummaryStats,
   script: string,
   report: string,
@@ -16,8 +16,9 @@ export async function buildPDF(
   // ── Title ──────────────────────────────────────────────────────────────────
   doc.setFontSize(16);
   doc.setFont('helvetica', 'bold');
-  doc.text('AgenticLab — Wind Tunnel Experiment', margin, y);
-  y += 7;
+  const titleLines = doc.splitTextToSize(trace.title || 'AgenticLab Experiment', pageW - margin * 2);
+  doc.text(titleLines, margin, y);
+  y += titleLines.length * 7;
 
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
@@ -74,7 +75,7 @@ export async function buildPDF(
   // ── Summary stats ──────────────────────────────────────────────────────────
   doc.setFontSize(9);
   doc.setFont('helvetica', 'normal');
-  const statsLine = `CL range: ${stats.min.toFixed(3)} to ${stats.max.toFixed(3)}${stats.atZero !== null ? `  |  CL at 0°: ${Math.abs(stats.atZero) < 1e-9 ? '0.000' : stats.atZero.toFixed(3)}` : ''}  |  ${trace.alpha_deg.length} data points`;
+  const statsLine = `Y range: ${formatValue(stats.min)} to ${formatValue(stats.max)}  |  ${trace.x.length} data points`;
   doc.text(statsLine, margin, y);
   y += 7;
 
@@ -96,8 +97,15 @@ export async function buildPDF(
 
   doc.setFontSize(7.5);
   doc.setFont('courier', 'normal');
-  doc.text(scriptLines, margin, y);
-  y += scriptLines.length * 3.5 + 6;
+  for (const line of scriptLines) {
+    if (y + 3.5 > doc.internal.pageSize.getHeight() - margin) {
+      doc.addPage();
+      y = 20;
+    }
+    doc.text(line, margin, y);
+    y += 3.5;
+  }
+  y += 6;
 
   // ── Lab report ─────────────────────────────────────────────────────────────
   if (y > doc.internal.pageSize.getHeight() - 60) {

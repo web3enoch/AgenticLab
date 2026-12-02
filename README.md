@@ -1,11 +1,11 @@
 # AgenticLab
 
 A virtual lab for science and engineering. Describe an experiment in plain language;
-an AI agent selects a compute tool, runs it in-browser, and returns a labelled chart
+an AI agent writes a MatLite script, runs it in the browser, and returns a labelled chart
 and a downloadable PDF lab report. No engineering software to install — works from
 any phone.
 
-Built for [Kiroween 2026](https://kiroween.devpost.com) by Enoch (Lagos State University).
+Built with Kiro for [Kiroween 2026](https://kiroween.devpost.com) by Enoch (Lagos State University).
 
 **Live demo:** https://agenticlab-chi.vercel.app
 
@@ -14,9 +14,10 @@ Built for [Kiroween 2026](https://kiroween.devpost.com) by Enoch (Lagos State Un
 > "Use the virtual wind tunnel to plot lift coefficient from −6° to 6° in 2° steps.
 > Explain what happens at 0°."
 
-The agent calls the `wind_tunnel_sweep` tool, MatLite computes 7 data points using
-the thin-airfoil approximation (CL = 2π·α), and the app returns a chart, a four-section
-lab report, and a PDF download — all in the browser.
+The model writes a script for those inputs. MatLite runs it in the browser and
+computes the points for a chart, a four-section lab report, and a PDF download.
+To try a different experiment, ask for the displacement of an object starting
+from rest at a constant acceleration of 2 m/s² from 0 to 5 seconds in 1-second steps.
 
 ## Quick start
 
@@ -24,25 +25,22 @@ lab report, and a PDF download — all in the browser.
 git clone https://github.com/web3enoch/AgenticLab.git
 cd AgenticLab
 cp .env.example .env.local
-# Fill in OPENROUTER_API_KEY in .env.local
+# Set OPENROUTER_API_KEY in .env.local and choose a model that supports tool calls
 npm install
 vercel dev        # starts Vite dev server + serverless functions
 # Open http://localhost:3000
 ```
-
-For local dev without an API key, set `VITE_USE_MOCK_AGENT=true` in `.env.local`.
-The mock returns a pre-built wind-tunnel result instantly.
 
 ## Environment variables
 
 | Variable | Required | Description |
 |---|---|---|
 | `OPENROUTER_API_KEY` | Yes | Free key from [openrouter.ai/keys](https://openrouter.ai/keys) |
-| `OPENROUTER_MODEL` | Yes | e.g. `google/gemini-flash-1.5` |
-| `OPENROUTER_FALLBACK_MODEL` | No | Second model tried if first fails tool-call check |
-| `VITE_USE_MOCK_AGENT` | Dev | Set `true` to skip real API calls |
+| `OPENROUTER_MODEL` | Yes | An OpenRouter model with tool calling, such as `openrouter/free` |
 
-API keys are **server-side only** — never sent to the browser.
+API keys stay on the server. Server logs include the full OpenRouter request body
+and raw response, with the authorization header redacted. The script source and
+request ID are also logged when the script is sent to MatLite.
 
 ## Deploy to Vercel
 
@@ -63,7 +61,7 @@ Student prompt
     │
     ▼
 POST /api/select-tool   ← Vercel serverless (OpenRouter call 1)
-    │  tool_call: { start_deg, end_deg, step_deg }
+    │  model-generated MatLite script
     ▼
 MatLite Web Worker      ← browser, same-origin via /worker-proxy.js
     │  complete: { plots, diagnostics }
@@ -74,8 +72,10 @@ POST /api/explain       ← Vercel serverless (OpenRouter call 2)
 Chart + Lab Report + PDF download
 ```
 
-Two model calls per run. The compute step runs entirely in the browser —
-no data leaves the page except the tool result sent to `/api/explain`.
+A successful run makes two model calls. The first sends the current prompt and
+returns the script for the MatLite worker. The second sends the same prompt, script,
+and computed results to write the lab report. Script generation errors appear
+in the chat and stop the run.
 
 ## Worker setup
 
@@ -86,15 +86,9 @@ reproduce the integration with no dependency on the private MatLite repo.
 ## Running tests
 
 ```bash
-npm test          # 18 unit tests for validation, script gen, trace extraction
-npm run build     # Vite production build (no tsc required — esbuild transpiles)
-```
-
-TypeScript check (requires a system tsc or the matlite repo alongside):
-
-```bash
-# If matlite is at ../matlite:
-../matlite/node_modules/.bin/tsc --noEmit
+npm test
+npm run typecheck
+npm run build
 ```
 
 ## Disclosure

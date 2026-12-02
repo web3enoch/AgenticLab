@@ -1,33 +1,30 @@
-import type { RefObject } from 'react';
-import type { WindTunnelTrace, SummaryStats } from '../lib/wind-tunnel';
+import { useId, type RefObject } from 'react';
+import { formatValue, valueRange, type ChartTrace, type SummaryStats } from '../lib/plot';
 
 interface Props {
-  trace: WindTunnelTrace;
+  trace: ChartTrace;
   stats: SummaryStats;
   svgRef: RefObject<SVGSVGElement | null>;
 }
 
-export default function InlineChart({ trace, svgRef }: Props) {
-  const { alpha_deg, CL, xLabel, yLabel } = trace;
-
-  if (alpha_deg.length === 0) {
-    return <p style={{ color: 'var(--muted)', fontSize: '0.82rem', padding: '8px 0' }}>No data.</p>;
-  }
+export default function InlineChart({ trace, stats, svgRef }: Props) {
+  const gradientId = useId();
+  const { x, y, xLabel, yLabel } = trace;
 
   const W = 440, H = 240;
   const mTop = 16, mRight = 12, mBottom = 44, mLeft = 50;
   const pW = W - mLeft - mRight;
   const pH = H - mTop - mBottom;
 
-  const xMin = Math.min(...alpha_deg), xMax = Math.max(...alpha_deg);
-  const yMin = Math.min(...CL),        yMax = Math.max(...CL);
-  const yPad = (yMax - yMin) * 0.12 || 0.12;
+  const { min: xMin, max: xMax } = valueRange(x);
+  const { min: yMin, max: yMax } = stats;
+  const yPad = (yMax - yMin) * 0.12 || Math.abs(yMin) * 0.12 || 1;
   const yLo = yMin - yPad, yHi = yMax + yPad;
 
-  const sx = (v: number) => mLeft + ((v - xMin) / (xMax - xMin || 1)) * pW;
+  const sx = (v: number) => mLeft + (xMax === xMin ? 0.5 : (v - xMin) / (xMax - xMin)) * pW;
   const sy = (v: number) => mTop + pH - ((v - yLo) / (yHi - yLo)) * pH;
 
-  const pts = alpha_deg.map((a, i) => `${sx(a).toFixed(1)},${sy(CL[i]).toFixed(1)}`).join(' ');
+  const pts = x.map((a, i) => `${sx(a).toFixed(1)},${sy(y[i]).toFixed(1)}`).join(' ');
   const zeroY = sy(0);
   const showZero = zeroY >= mTop && zeroY <= mTop + pH;
 
@@ -37,9 +34,9 @@ export default function InlineChart({ trace, svgRef }: Props) {
   });
 
   // Thin out x ticks if too many (> 10)
-  const xTickStep = alpha_deg.length > 10 ? Math.ceil(alpha_deg.length / 9) : 1;
-  const xTicks = alpha_deg
-    .filter((_, i) => i % xTickStep === 0 || i === alpha_deg.length - 1)
+  const xTickStep = x.length > 10 ? Math.ceil(x.length / 9) : 1;
+  const xTicks = x
+    .filter((_, i) => i % xTickStep === 0 || i === x.length - 1)
     .map(a => ({ v: a, x: sx(a) }));
 
   return (
@@ -48,7 +45,7 @@ export default function InlineChart({ trace, svgRef }: Props) {
       viewBox={`0 0 ${W} ${H}`}
       style={{ width: '100%', height: 'auto', display: 'block' }}
       role="img"
-      aria-label={`Line chart: ${xLabel || 'x'} vs ${yLabel || 'y'}, ${alpha_deg.length} points`}
+      aria-label={`Line chart: ${xLabel || 'x'} vs ${yLabel || 'y'}, ${x.length} points`}
     >
       {/* Background */}
       <rect width={W} height={H} fill="#090F1C" />
@@ -68,7 +65,7 @@ export default function InlineChart({ trace, svgRef }: Props) {
           <line x1={mLeft - 3} y1={y} x2={mLeft} y2={y} stroke="#3A4F72" strokeWidth={1} />
           <text x={mLeft - 5} y={y} textAnchor="end" dominantBaseline="middle"
             fontSize={9} fill="#8FA0BC">
-            {v.toFixed(2)}
+            {formatValue(v)}
           </text>
         </g>
       ))}
@@ -78,37 +75,37 @@ export default function InlineChart({ trace, svgRef }: Props) {
         <g key={i}>
           <line x1={x} y1={mTop + pH} x2={x} y2={mTop + pH + 3} stroke="#3A4F72" strokeWidth={1} />
           <text x={x} y={mTop + pH + 13} textAnchor="middle" fontSize={9} fill="#8FA0BC">
-            {v}°
+            {formatValue(v)}
           </text>
         </g>
       ))}
 
       {/* Gradient line fill */}
       <defs>
-        <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+        <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%"   stopColor="#38BDF8" />
           <stop offset="100%" stopColor="#A78BFA" />
         </linearGradient>
       </defs>
 
       {/* Data line */}
-      <polyline points={pts} fill="none" stroke="url(#lineGrad)" strokeWidth={2.5} strokeLinejoin="round" />
+      <polyline points={pts} fill="none" stroke={`url(#${gradientId})`} strokeWidth={2.5} strokeLinejoin="round" />
 
       {/* Data dots */}
-      {alpha_deg.map((a, i) => (
-        <circle key={i} cx={sx(a)} cy={sy(CL[i])} r={3.5}
-          fill="url(#lineGrad)" stroke="#090F1C" strokeWidth={1.5}>
-          <title>{`α=${a}°  CL=${CL[i].toFixed(4)}`}</title>
+      {x.map((a, i) => (
+        <circle key={i} cx={sx(a)} cy={sy(y[i])} r={3.5}
+          fill={`url(#${gradientId})`} stroke="#090F1C" strokeWidth={1.5}>
+          <title>{`(${formatValue(a)}, ${formatValue(y[i])})`}</title>
         </circle>
       ))}
 
       {/* Axis labels */}
       <text x={mLeft + pW / 2} y={H - 4} textAnchor="middle" fontSize={10} fill="#8FA0BC">
-        {xLabel || 'Angle of attack (deg)'}
+        {xLabel || 'x'}
       </text>
       <text x={11} y={mTop + pH / 2} textAnchor="middle" fontSize={10} fill="#8FA0BC"
         transform={`rotate(-90, 11, ${mTop + pH / 2})`}>
-        {yLabel || 'Lift coefficient CL'}
+        {yLabel || 'y'}
       </text>
     </svg>
   );

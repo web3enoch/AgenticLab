@@ -1,9 +1,5 @@
-# Demo results
+# Saved demo result
 
-`saved-result.json` — saved trace, stats, script, and report from a successful
-live acceptance-check run. Loaded by the "Load demo result" button in the UI.
-The result is displayed with a "Demo result" badge on the chart.
-
-`saved-result.pdf` — PDF export from the same run, for demo rehearsal.
-
-Both files are populated during Task 8 (live OpenRouter acceptance test).
+`saved-result.json` contains the trace, script, and report from the original
+wind-tunnel acceptance run. It is kept as a reference for demo rehearsal.
+Use the prompt in the project README to run the experiment in the app.
