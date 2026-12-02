@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/worker-proxy.js",
+      "destination": "https://matlite.vercel.app/assets/worker-CR_AHLfN.js"
+    }
+  ]
+}

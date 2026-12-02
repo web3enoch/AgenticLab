@@ -1,0 +1,354 @@
+/* ── Reset & base ─────────────────────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+  background: #f1f3f5;
+  color: #212529;
+  min-height: 100vh;
+}
+
+/* ── App shell ────────────────────────────────────────────────────────────── */
+.app {
+  max-width: 420px;
+  margin: 0 auto;
+  padding: 0 1rem 2rem;
+}
+
+.app-header {
+  padding: 1.25rem 0 0.75rem;
+  border-bottom: 2px solid #0d6efd;
+  margin-bottom: 1.25rem;
+}
+
+.app-header h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #0d6efd;
+  letter-spacing: -0.5px;
+}
+
+.tagline {
+  font-size: 0.85rem;
+  color: #6c757d;
+  margin-top: 0.2rem;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.app-footer {
+  margin-top: 2rem;
+  padding-top: 1rem;
+  border-top: 1px solid #dee2e6;
+  font-size: 0.75rem;
+  color: #adb5bd;
+  text-align: center;
+}
+
+/* ── Buttons ──────────────────────────────────────────────────────────────── */
+.btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.6rem 1rem;
+  font-size: 1rem;
+  font-weight: 600;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, opacity 0.15s;
+}
+
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #0d6efd;
+  color: #fff;
+}
+
+.btn-primary:not(:disabled):hover {
+  background: #0b5ed7;
+}
+
+.btn-secondary {
+  background: #e9ecef;
+  color: #343a40;
+}
+
+.btn-secondary:not(:disabled):hover {
+  background: #dee2e6;
+}
+
+/* ── Prompt box ───────────────────────────────────────────────────────────── */
+.prompt-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.prompt-label {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #343a40;
+}
+
+.prompt-textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 0.65rem 0.75rem;
+  font-size: 1rem;
+  font-family: inherit;
+  border: 1.5px solid #ced4da;
+  border-radius: 6px;
+  resize: vertical;
+  line-height: 1.4;
+  transition: border-color 0.15s;
+}
+
+.prompt-textarea:focus {
+  outline: none;
+  border-color: #0d6efd;
+  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.15);
+}
+
+.prompt-textarea:disabled {
+  background: #f8f9fa;
+  color: #6c757d;
+}
+
+/* ── Run status ───────────────────────────────────────────────────────────── */
+.run-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  font-size: 0.95rem;
+}
+
+.run-status--running {
+  background: #e7f1ff;
+  color: #0a4fc4;
+  align-items: center;
+}
+
+.run-status--error {
+  background: #fff3f3;
+  border: 1px solid #f5c2c7;
+  color: #842029;
+}
+
+.status-icon {
+  font-size: 1.1rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.status-body strong {
+  display: block;
+  margin-bottom: 0.2rem;
+}
+
+.status-body p {
+  font-size: 0.875rem;
+  line-height: 1.4;
+}
+
+/* Spinner */
+.spinner {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  border: 2.5px solid rgba(10, 79, 196, 0.25);
+  border-top-color: #0a4fc4;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Demo hint ────────────────────────────────────────────────────────────── */
+.demo-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.hint-text {
+  font-size: 0.8rem;
+  color: #6c757d;
+  line-height: 1.4;
+}
+
+/* ── Chart panel ──────────────────────────────────────────────────────────── */
+.chart-panel {
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.chart-panel--empty {
+  padding: 1.5rem;
+  text-align: center;
+  color: #6c757d;
+}
+
+.chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1rem 0;
+}
+
+.chart-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #343a40;
+}
+
+.demo-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: #fff3cd;
+  color: #664d03;
+  border: 1px solid #ffda6a;
+  border-radius: 4px;
+  padding: 0.15rem 0.4rem;
+  white-space: nowrap;
+}
+
+.chart-container {
+  padding: 0.5rem 0.75rem 0;
+}
+
+.chart-stats {
+  padding: 0.4rem 1rem 0.75rem;
+  font-size: 0.75rem;
+  color: #6c757d;
+}
+
+/* ── Report panel ─────────────────────────────────────────────────────────── */
+.report-panel {
+  background: #fff;
+  border: 1px solid #dee2e6;
+  border-radius: 8px;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.report-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #343a40;
+}
+
+.explanation-unavailable {
+  font-size: 0.875rem;
+  color: #6c757d;
+  font-style: italic;
+  padding: 0.5rem 0;
+}
+
+.report-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.report-section {
+  border-left: 3px solid #0d6efd;
+  padding-left: 0.75rem;
+}
+
+.section-heading {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #0d6efd;
+  margin-bottom: 0.25rem;
+}
+
+.section-body {
+  font-size: 0.9rem;
+  line-height: 1.5;
+  color: #343a40;
+}
+
+/* Script details */
+.script-details {
+  border: 1px solid #dee2e6;
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.script-details summary {
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: #495057;
+  background: #f8f9fa;
+  user-select: none;
+  list-style: none;
+}
+
+.script-details summary::marker,
+.script-details summary::-webkit-details-marker {
+  display: none;
+}
+
+.script-details summary::before {
+  content: '▶ ';
+  font-size: 0.65rem;
+}
+
+.script-details[open] summary::before {
+  content: '▼ ';
+}
+
+.script-code {
+  overflow-x: auto;
+  padding: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  background: #fff;
+  color: #212529;
+  font-family: 'Courier New', Courier, monospace;
+  white-space: pre;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.report-actions {
+  margin-top: 0.25rem;
+}
+
+/* ── Utility ──────────────────────────────────────────────────────────────── */
+@media (max-width: 420px) {
+  .app {
+    padding: 0 0.75rem 2rem;
+  }
+}
