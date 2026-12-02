@@ -47,7 +47,7 @@ Kiroween 2026 deadline: Friday 4 December 2026, 23:00 WAT
   - Download PDF button wired in `ReportPanel`
   - Manual test: PDF contains chart and report
 
-- [ ] **Task 8**: Live OpenRouter end-to-end check and acceptance tests
+- [x] **Task 8**: Live OpenRouter end-to-end check and acceptance tests
   - Both acceptance prompts verified against real API
   - 5 error paths verified with mocks
   - `demo/saved-result.json` and `demo/saved-result.pdf` saved

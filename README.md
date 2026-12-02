@@ -7,7 +7,7 @@ any phone.
 
 Built for [Kiroween 2026](https://kiroween.devpost.com) by Enoch (Lagos State University).
 
-**Live demo:** _[Vercel URL — add after deployment]_
+**Live demo:** https://agenticlab-chi.vercel.app
 
 ## Demo
 
