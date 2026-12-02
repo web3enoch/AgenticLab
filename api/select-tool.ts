@@ -1,8 +1,17 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 
-const MODEL = process.env.OPENROUTER_MODEL ?? '';
-const FALLBACK = process.env.OPENROUTER_FALLBACK_MODEL ?? '';
 const KEY = process.env.OPENROUTER_API_KEY ?? '';
+
+// Model priority list — tried in order until one returns a tool call.
+// openrouter/free auto-selects a free model that supports tool calling.
+// The others are known-good free fallbacks with verified tool-call support.
+const MODELS: string[] = [
+  process.env.OPENROUTER_MODEL || 'openrouter/free',
+  'google/gemini-2.0-flash-exp:free',
+  'qwen/qwen3-235b-a22b:free',
+  'meta-llama/llama-3.3-70b-instruct:free',
+  process.env.OPENROUTER_FALLBACK_MODEL || '',
+].filter(Boolean).filter((m, i, a) => a.indexOf(m) === i); // deduplicate
 
 const WIND_TUNNEL_TOOL = {
   type: 'function',
@@ -44,7 +53,7 @@ async function callModel(model: string, messages: object[]) {
       model,
       messages,
       tools: [WIND_TUNNEL_TOOL],
-      tool_choice: 'auto',
+      tool_choice: 'required',  // force a tool call — no prose fallback
     }),
   });
   if (!res.ok) {
@@ -79,36 +88,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     { role: 'user', content: prompt },
   ];
 
-  let data: any;
-  try {
-    data = await callModel(MODEL, messages);
-  } catch (err: any) {
-    if (err.status === 429) {
-      return res.status(429).json({
-        error: 'quota_exhausted',
-        message: 'Rate limit reached. Try again later.',
-      });
-    }
-    return res.status(502).json({
-      error: 'upstream_error',
-      message: String(err.body ?? err),
-    });
-  }
+  let lastError = 'No models available';
 
-  const choice = data?.choices?.[0];
-  const toolCall = choice?.message?.tool_calls?.[0];
-
-  if (!toolCall) {
-    // Try fallback model once
-    if (!FALLBACK) {
-      return res.status(502).json({
-        error: 'tool_call_missing',
-        message:
-          'Model did not return a tool call and no fallback is configured.',
-      });
-    }
+  for (const model of MODELS) {
+    let data: any;
     try {
-      data = await callModel(FALLBACK, messages);
+      data = await callModel(model, messages);
     } catch (err: any) {
       if (err.status === 429) {
         return res.status(429).json({
@@ -116,20 +101,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           message: 'Rate limit reached. Try again later.',
         });
       }
-      return res.status(502).json({
-        error: 'upstream_error',
-        message: String(err.body ?? err),
-      });
+      // This model errored — log and try next
+      lastError = `${model}: ${String(err.body ?? err)}`;
+      continue;
     }
-    const fallbackCall = data?.choices?.[0]?.message?.tool_calls?.[0];
-    if (!fallbackCall) {
-      return res.status(502).json({
-        error: 'tool_call_missing',
-        message: 'Neither model returned a tool call.',
-      });
+
+    const toolCall = data?.choices?.[0]?.message?.tool_calls?.[0];
+    if (toolCall) {
+      return res.status(200).json({ tool_call: toolCall, model_used: model });
     }
-    return res.status(200).json({ tool_call: fallbackCall });
+
+    // Model responded but no tool call — try next
+    lastError = `${model}: responded without tool call`;
   }
 
-  return res.status(200).json({ tool_call: toolCall });
+  return res.status(502).json({
+    error: 'tool_call_missing',
+    message: `All models responded without a tool call. Last error: ${lastError}`,
+  });
 }
