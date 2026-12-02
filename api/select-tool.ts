@@ -43,7 +43,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         { role: 'user', content: prompt },
       ],
       tools: [RUN_MATLITE],
-      tool_choice: 'auto',
     });
 
     const calls = message.tool_calls;

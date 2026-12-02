@@ -60,6 +60,8 @@ test('each prompt goes to the model and returns its exact script with provenance
     assert.deepEqual(payload.messages[1], { role: 'user', content: prompts[requestIndex] });
     assert.doesNotMatch(payload.messages[0].content, /wind tunnel|lift coefficient/i);
     assert.equal(payload.model, 'test/model');
+    assert.equal(payload.tools[0].function.name, 'run_matlite');
+    assert.equal('tool_choice' in payload, false);
     assert.equal(payload.provider.allow_fallbacks, false);
     return new Response(raws[requestIndex++]);
   });

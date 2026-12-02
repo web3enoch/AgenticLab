@@ -29,7 +29,7 @@ export class ModelError extends Error {
 export async function callModel(
   requestId: string,
   path: string,
-  payload: { messages: { role: string; content: string }[]; tools?: object[]; tool_choice?: string },
+  payload: { messages: { role: string; content: string }[]; tools?: object[] },
 ) {
   const key = process.env.OPENROUTER_API_KEY?.trim();
   const model = process.env.OPENROUTER_MODEL?.trim();
