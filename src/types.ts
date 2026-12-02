@@ -15,6 +15,7 @@ export interface ExperimentResult {
   report: string;
   explanationUnavailable: boolean;
   isDemo: boolean;
+  params?: { start_deg: number; end_deg: number; step_deg: number };
 }
 
 export interface ExperimentError {

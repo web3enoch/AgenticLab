@@ -142,8 +142,19 @@ export function useExperiment() {
       report,
       explanationUnavailable,
       isDemo: false,
+      params: toolCallArgs,
     });
     setStep('done');
+
+    // Debug log — remove before final submission
+    console.group('[AgenticLab] Experiment result');
+    console.log('Params:', toolCallArgs);
+    console.log('Script:', script);
+    console.log('Worker plots raw:', workerResult.plots);
+    console.log('Trace alpha_deg:', trace.alpha_deg);
+    console.log('Trace CL:', trace.CL);
+    console.log('Stats:', stats);
+    console.groupEnd();
   }, []);
 
   const loadDemo = useCallback(async () => {

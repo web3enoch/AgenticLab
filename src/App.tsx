@@ -48,6 +48,7 @@ export default function App() {
               trace={result.trace}
               stats={result.stats}
               isDemo={result.isDemo}
+              params={result.params}
               svgRef={chartSvgRef}
             />
             <ReportPanel

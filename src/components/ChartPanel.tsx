@@ -5,10 +5,11 @@ interface Props {
   trace: WindTunnelTrace;
   stats: SummaryStats;
   isDemo: boolean;
+  params?: { start_deg: number; end_deg: number; step_deg: number };
   svgRef: RefObject<SVGSVGElement | null>;
 }
 
-export default function ChartPanel({ trace, stats, isDemo, svgRef }: Props) {
+export default function ChartPanel({ trace, stats, isDemo, params, svgRef }: Props) {
   const { alpha_deg, CL, xLabel, yLabel } = trace;
 
   if (alpha_deg.length === 0) {
@@ -72,6 +73,12 @@ export default function ChartPanel({ trace, stats, isDemo, svgRef }: Props) {
           </span>
         )}
       </div>
+      {params && (
+        <p className="chart-params">
+          Model chose: {params.start_deg}° to {params.end_deg}° in {params.step_deg}° steps
+          ({Math.round((params.end_deg - params.start_deg) / params.step_deg) + 1} points)
+        </p>
+      )}
 
       <div className="chart-container">
         <svg
