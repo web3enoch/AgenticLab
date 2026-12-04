@@ -9,6 +9,8 @@ Built with Kiro for [Kiroween 2026](https://kiroween.devpost.com) by Enoch (Lago
 
 **Live demo:** https://agenticlab-chi.vercel.app
 
+[Watch the Kiroween demo on YouTube](https://youtu.be/YoACfD7yLhU?si=25gsI7TxnNnmq3Yf)
+
 ## Demo
 
 > "Use the virtual wind tunnel to plot lift coefficient from −6° to 6° in 2° steps.

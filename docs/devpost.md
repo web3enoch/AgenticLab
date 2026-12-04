@@ -59,7 +59,7 @@ This is the "Frankenstein" combination of AI + existing tools the bonus targets.
 
 **Public repository:** https://github.com/web3enoch/AgenticLab
 
-**Video link:** [Public YouTube link to add in Devpost]
+**Video link:** [AgenticLab Kiroween demo on YouTube](https://youtu.be/YoACfD7yLhU?si=25gsI7TxnNnmq3Yf)
 
 > Record and upload a public YouTube video under three minutes showing the app running on a phone:
 > 1. The canonical acceptance prompt: "Use the virtual wind tunnel to plot lift
